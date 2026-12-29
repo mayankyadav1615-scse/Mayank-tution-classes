@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Mayank Tuition Classes">
+  <rect width="512" height="512" rx="96" fill="#1d4ed8"/>
+  <path d="M128 152c44-16 88-8 128 20 40-28 84-36 128-20v196c-44-14-88-6-128 22-40-28-84-36-128-22V152z" fill="none" stroke="#ffffff" stroke-width="26" stroke-linejoin="round"/>
+  <line x1="256" y1="172" x2="256" y2="370" stroke="#ffffff" stroke-width="20" stroke-linecap="round"/>
+</svg>

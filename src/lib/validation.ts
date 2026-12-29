@@ -47,6 +47,20 @@ export function sanitizeIsbn(raw: string): string {
   return raw.trim().replace(/[^a-zA-Z0-9\-]/g, '').slice(0, 40);
 }
 
+export function sanitizePhone(raw: string): string {
+  return raw.replace(/[^\d+\-\s]/g, '').trim().slice(0, 20);
+}
+
+export function generateStudentId(uid: string): string {
+  const year = new Date().getFullYear();
+  const hash = uid
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 6)
+    .padEnd(6, '0');
+  return `MTC-${year}-${hash}`;
+}
+
 export function calculateOverdueDays(dueDateIso: string, referenceDate = new Date()): number {
   const due = new Date(dueDateIso);
   if (Number.isNaN(due.getTime())) return 0;

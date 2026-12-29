@@ -12,7 +12,10 @@ interface NavbarProps {
 
 const NAV_ITEMS: { id: NavSection; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'books', label: 'Books' },
   { id: 'library', label: 'Library' },
+  { id: 'classes', label: 'Classes' },
+  { id: 'admissions', label: 'Admissions' },
   { id: 'curriculum', label: 'Curriculum' },
   { id: 'careers', label: 'Careers' },
   { id: 'mocks', label: 'Mock Tests' },
@@ -44,10 +47,10 @@ export function Navbar({
           Mayank Tuition Classes
         </button>
 
-        {/* Zone 2: 5 concise single-line nav links */}
+        {/* Zone 2: Concise single-line nav links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-7"
+          className="hidden xl:flex items-center gap-5"
         >
           {NAV_ITEMS.map((item) => {
             const active = activeSection === item.id;
@@ -75,7 +78,7 @@ export function Navbar({
         </nav>
 
         {/* Zone 3: 1 primary action */}
-        <div className="hidden md:flex items-center shrink-0">
+        <div className="hidden xl:flex items-center shrink-0">
           {userDisplayName ? (
             <button
               type="button"
@@ -106,7 +109,7 @@ export function Navbar({
           aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
           aria-expanded={mobileOpen}
           onClick={() => setMobileOpen((prev) => !prev)}
-          className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg text-gray-700 hover:bg-gray-100 cursor-pointer"
+          className="xl:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg text-gray-700 hover:bg-gray-100 cursor-pointer"
         >
           {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
@@ -114,7 +117,7 @@ export function Navbar({
 
       {/* Mobile navigation drawer */}
       {mobileOpen && (
-        <div className="md:hidden bg-white border-t border-gray-200 px-5 py-4 space-y-1">
+        <div className="xl:hidden bg-white border-t border-gray-200 px-5 py-4 space-y-1">
           {NAV_ITEMS.map((item) => {
             const active = activeSection === item.id;
             return (

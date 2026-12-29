@@ -82,7 +82,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'title', 'author', 'isbn', 'classLevel', 'stream', 'subject',
           'edition', 'shelfLocation', 'description', 'totalCopies',
-          'availableCopies', 'ownerId', 'createdAt', 'updatedAt'
+          'availableCopies', 'ownerId', 'lastLoanId', 'createdAt', 'updatedAt'
         ])
         && isValidString(data.title, 2, 160)
         && isValidString(data.author, 2, 120)
@@ -97,6 +97,7 @@ service cloud.firestore {
         && data.totalCopies is int && data.totalCopies >= 1 && data.totalCopies <= 500
         && data.availableCopies is int && data.availableCopies >= 0 && data.availableCopies <= data.totalCopies
         && isValidId(data.ownerId)
+        && (!('lastLoanId' in data) || isValidId(data.lastLoanId))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -260,10 +261,21 @@ service cloud.firestore {
             ]))
           || (
             incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['availableCopies', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['availableCopies', 'lastLoanId', 'updatedAt'])
+            && ('lastLoanId' in incoming())
+            && isValidId(incoming().lastLoanId)
             && (
-              incoming().availableCopies == existing().availableCopies - 1 ||
-              incoming().availableCopies == existing().availableCopies + 1
+              (incoming().availableCopies == existing().availableCopies - 1
+                && getAfter(/databases/$(database)/documents/bookLoans/$(incoming().lastLoanId)).data.userId == request.auth.uid
+                && getAfter(/databases/$(database)/documents/bookLoans/$(incoming().lastLoanId)).data.bookId == bookId
+                && getAfter(/databases/$(database)/documents/bookLoans/$(incoming().lastLoanId)).data.status == 'issued'
+                && getAfter(/databases/$(database)/documents/bookLoans/$(incoming().lastLoanId)).data.createdAt == request.time)
+              || (incoming().availableCopies == existing().availableCopies + 1
+                && get(/databases/$(database)/documents/bookLoans/$(incoming().lastLoanId)).data.bookId == bookId
+                && get(/databases/$(database)/documents/bookLoans/$(incoming().lastLoanId)).data.status == 'issued'
+                && (get(/databases/$(database)/documents/bookLoans/$(incoming().lastLoanId)).data.userId == request.auth.uid || isAdmin())
+                && getAfter(/databases/$(database)/documents/bookLoans/$(incoming().lastLoanId)).data.status == 'returned'
+                && getAfter(/databases/$(database)/documents/bookLoans/$(incoming().lastLoanId)).data.returnedAt == request.time)
             )
           )
         );
@@ -356,6 +368,269 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if isValidId(attemptId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Study Materials & Uploaded PDFs (Admin Write, Public Non-PII Read) ----
+    function isValidStudyMaterial(data) {
+      return data.keys().hasAll([
+          'title', 'classLevel', 'stream', 'subject', 'materialType',
+          'fileUrl', 'sourceLabel', 'description', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'classLevel', 'stream', 'subject', 'materialType',
+          'fileUrl', 'sourceLabel', 'description', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.title, 2, 160)
+        && isValidBookClassLevel(data.classLevel)
+        && isValidBookStream(data.stream)
+        && isValidString(data.subject, 2, 80)
+        && data.materialType in ['NCERT PDF', 'Notes', 'Question Paper', 'Formula Sheet', 'Sample Paper']
+        && isValidString(data.fileUrl, 8, 600)
+        && data.fileUrl.matches('^https://.*')
+        && isValidString(data.sourceLabel, 2, 60)
+        && isValidString(data.description, 0, 500)
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /studyMaterials/{materialId} {
+      allow get: if isValidId(materialId);
+      allow list: if resource.data.materialType in ['NCERT PDF', 'Notes', 'Question Paper', 'Formula Sheet', 'Sample Paper'];
+
+      allow create: if isValidId(materialId)
+        && isAdmin()
+        && isValidStudyMaterial(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(materialId)
+        && isAdmin()
+        && isValidStudyMaterial(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'classLevel', 'stream', 'subject', 'materialType',
+          'fileUrl', 'sourceLabel', 'description', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(materialId) && isAdmin();
+    }
+
+    // ---- Extended Student Profiles (RBAC + Owner Scoped) ----
+    function isValidStudentProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'studentId', 'fullName', 'email', 'mobileNumber',
+          'studentClass', 'stream', 'targetExam', 'parentName',
+          'admissionDate', 'enrollmentStatus', 'accountStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'studentId', 'fullName', 'email', 'mobileNumber',
+          'studentClass', 'stream', 'targetExam', 'parentName',
+          'admissionDate', 'enrollmentStatus', 'accountStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidString(data.studentId, 10, 32)
+        && data.studentId.matches('^MTC-[0-9]{4}-[A-Z0-9]{4,10}$')
+        && isValidString(data.fullName, 2, 100)
+        && isValidString(data.email, 5, 160)
+        && isValidString(data.mobileNumber, 0, 20)
+        && isValidClassLevel(data.studentClass)
+        && isValidUserStream(data.stream)
+        && isValidString(data.targetExam, 0, 80)
+        && isValidString(data.parentName, 0, 100)
+        && isValidString(data.admissionDate, 0, 40)
+        && data.enrollmentStatus in ['pending', 'active', 'suspended']
+        && data.accountStatus in ['active', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /student_profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isOwner(userId)
+        && isValidStudentProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().enrollmentStatus == 'pending'
+        && incoming().accountStatus == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidStudentProfile(incoming())
+        && (
+          (isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().studentId == existing().studentId
+            && incoming().email == existing().email
+            && incoming().admissionDate == existing().admissionDate
+            && incoming().enrollmentStatus == existing().enrollmentStatus
+            && incoming().accountStatus == existing().accountStatus
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'mobileNumber', 'studentClass', 'stream',
+              'targetExam', 'parentName', 'updatedAt'
+            ]))
+          || (isAdmin()
+            && incoming().uid == existing().uid
+            && incoming().studentId == existing().studentId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time)
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ---- Courses (Public catalog, Admin write) ----
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId);
+      allow list: if resource.data.active in [true, false];
+      allow create, update: if isValidId(courseId) && isAdmin()
+        && isValidString(incoming().title, 2, 120)
+        && incoming().feeAmount is number && incoming().feeAmount >= 0 && incoming().feeAmount <= 500000
+        && incoming().feeCycle in ['Monthly', 'Quarterly', 'Annual', 'One-time']
+        && incoming().active is bool;
+      allow delete: if isValidId(courseId) && isAdmin();
+    }
+
+    // ---- Online Admissions (Owner create/read, Admin approve/reject) ----
+    match /admissions/{applicationId} {
+      allow get: if isValidId(applicationId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) || isAdmin()
+      );
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+
+      allow create: if isValidId(applicationId)
+        && isSignedIn()
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminRemarks == ''
+        && isValidString(incoming().studentName, 2, 100)
+        && isValidString(incoming().parentName, 2, 100)
+        && isValidString(incoming().mobileNumber, 8, 20)
+        && isValidString(incoming().email, 5, 160)
+        && (!('documentUrl' in incoming()) || incoming().documentUrl == '' || incoming().documentUrl.matches('^https://.*'))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(applicationId) && isAdmin()
+        && incoming().userId == existing().userId
+        && incoming().applicationId == existing().applicationId
+        && incoming().status in ['pending', 'approved', 'rejected']
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(applicationId) && isAdmin();
+    }
+
+    // ---- Fee Invoices & Payments (Owner read, Admin/Server write) ----
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) || isAdmin()
+      );
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create, update: if isValidId(invoiceId) && isAdmin()
+        && incoming().amount is number && incoming().amount > 0 && incoming().amount <= 500000
+        && incoming().status in ['pending', 'paid', 'overdue', 'cancelled'];
+      allow delete: if isValidId(invoiceId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) || isAdmin()
+      );
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(paymentId) && isAdmin();
+      allow update, delete: if false;
+    }
+
+    // ---- Online Classes (Public schedule, Protected meeting links) ----
+    match /classes/{classId} {
+      allow get: if isValidId(classId);
+      allow list: if resource.data.durationMinutes >= 0;
+      allow create, update: if isValidId(classId) && isAdmin()
+        && isValidString(incoming().title, 2, 140)
+        && incoming().durationMinutes is int && incoming().durationMinutes >= 1 && incoming().durationMinutes <= 480;
+      allow delete: if isValidId(classId) && isAdmin();
+    }
+
+    match /class_links/{classId} {
+      allow get: if isValidId(classId) && (
+        isAdmin() || (
+          isSignedIn()
+          && exists(/databases/$(database)/documents/student_profiles/$(request.auth.uid))
+          && get(/databases/$(database)/documents/student_profiles/$(request.auth.uid)).data.enrollmentStatus == 'active'
+          && get(/databases/$(database)/documents/student_profiles/$(request.auth.uid)).data.accountStatus == 'active'
+        )
+      );
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(classId) && isAdmin();
+    }
+
+    // ---- Notifications (Broadcast & User-scoped) ----
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        existing().audience == 'all' || (isSignedIn() && existing().userId == request.auth.uid) || isAdmin()
+      );
+      allow list: if resource.data.audience == 'all' || (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(notificationId) && isAdmin()
+        && incoming().audience in ['all', 'user']
+        && incoming().category in ['admission', 'fee', 'material', 'class', 'announcement']
+        && isValidString(incoming().title, 2, 140)
+        && isValidString(incoming().message, 2, 500)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // ---- Web Push Subscriptions (Owner scoped) ----
+    match /push_subscriptions/{subId} {
+      allow get, delete: if isValidId(subId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(subId) && isSignedIn()
+        && incoming().userId == request.auth.uid
+        && isValidString(incoming().endpoint, 10, 800);
+      allow update: if false;
+    }
+
+    // ---- Contact Enquiries ----
+    match /contact_messages/{messageId} {
+      allow get, list, update, delete: if isValidId(messageId) && isAdmin();
+      allow create: if isValidId(messageId)
+        && isValidString(incoming().name, 2, 100)
+        && isValidString(incoming().phone, 8, 20)
+        && isValidString(incoming().message, 4, 600)
+        && incoming().createdAt == request.time;
+    }
+
+    // ---- Global Centre Settings (Public non-sensitive read, Admin write) ----
+    match /application_settings/{docId} {
+      allow get: if docId == 'global';
+      allow list: if false;
+      allow create, update: if docId == 'global' && isAdmin()
+        && isValidString(incoming().centreName, 2, 100)
+        && isValidString(incoming().whatsappNumber, 8, 20)
+        && incoming().razorpayMode in ['test', 'live'];
+      allow delete: if false;
+    }
+
+    // ---- Append-Only Admin Audit Logs ----
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin()
+        && incoming().actorUid == request.auth.uid
+        && isValidString(incoming().action, 2, 100)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
 
     // ---- Startup connection test doc (explicit deny for writes) ----

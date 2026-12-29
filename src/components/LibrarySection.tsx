@@ -22,12 +22,16 @@ import {
   sanitizeIsbn,
   sanitizeText,
 } from '../lib/validation';
+import { DriveNotesSection } from './DriveNotesSection';
+import { StudyPdfSection } from './StudyPdfSection';
 import type {
   BookClassLevel,
   BookLoan,
   BookStream,
   BookmarkItem,
   LibraryBook,
+  StudyMaterial,
+  StudyMaterialType,
 } from '../types';
 
 interface LibrarySectionProps {
@@ -63,9 +67,28 @@ interface LibrarySectionProps {
   }) => Promise<void>;
   onDeleteBook: (bookId: string) => Promise<void>;
   onSyncStarterBooks: () => Promise<void>;
+  driveAccessToken: string | null;
+  isSigningInDrive: boolean;
+  onConnectDrive: () => Promise<void>;
+  onDriveTokenExpired: () => void;
+  studyMaterials: StudyMaterial[];
+  isEmailVerified: boolean;
+  userEmail: string | null;
+  onEmailPasswordSignIn: (email: string, password: string) => Promise<void>;
+  onAddMaterial: (material: {
+    title: string;
+    classLevel: BookClassLevel;
+    stream: BookStream;
+    subject: string;
+    materialType: StudyMaterialType;
+    fileUrl: string;
+    sourceLabel: string;
+    description: string;
+  }) => Promise<void>;
+  onDeleteMaterial: (id: string) => Promise<void>;
 }
 
-type LibraryTab = 'catalog' | 'loans' | 'admin';
+type LibraryTab = 'catalog' | 'pdfs' | 'loans' | 'drive' | 'admin';
 
 export function LibrarySection({
   books,
@@ -84,6 +107,16 @@ export function LibrarySection({
   onAddBook,
   onDeleteBook,
   onSyncStarterBooks,
+  driveAccessToken,
+  isSigningInDrive,
+  onConnectDrive,
+  onDriveTokenExpired,
+  studyMaterials,
+  isEmailVerified,
+  userEmail,
+  onEmailPasswordSignIn,
+  onAddMaterial,
+  onDeleteMaterial,
 }: LibrarySectionProps) {
   const [activeTab, setActiveTab] = useState<LibraryTab>('catalog');
   const [searchQuery, setSearchQuery] = useState('');
@@ -303,46 +336,72 @@ export function LibrarySection({
         <div
           role="tablist"
           aria-label="Library sections"
-          className="flex items-center gap-1 p-1 bg-gray-100 rounded-lg shrink-0 w-fit"
+          className="flex flex-wrap items-center gap-1 p-1 bg-gray-100 rounded-lg shrink-0 w-fit"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'catalog'}
             onClick={() => setActiveTab('catalog')}
-            className={`px-3.5 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`px-3 py-2 text-xs md:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'catalog'
                 ? 'bg-white text-gray-900 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
-            Catalog ({books.length})
+            Catalog
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'pdfs'}
+            onClick={() => setActiveTab('pdfs')}
+            className={`px-3 py-2 text-xs md:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              activeTab === 'pdfs'
+                ? 'bg-white text-gray-900 shadow-sm'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            PDF Library
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'loans'}
             onClick={() => setActiveTab('loans')}
-            className={`px-3.5 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`px-3 py-2 text-xs md:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'loans'
                 ? 'bg-white text-gray-900 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
-            My Loans ({activeLoansCount})
+            Loans ({activeLoansCount})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'drive'}
+            onClick={() => setActiveTab('drive')}
+            className={`px-3 py-2 text-xs md:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              activeTab === 'drive'
+                ? 'bg-white text-gray-900 shadow-sm'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            Drive
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'admin'}
             onClick={() => setActiveTab('admin')}
-            className={`px-3.5 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`px-3 py-2 text-xs md:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'admin'
                 ? 'bg-white text-gray-900 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
-            Librarian Desk
+            Librarian
           </button>
         </div>
       </div>
@@ -955,6 +1014,34 @@ export function LibrarySection({
             </div>
           )}
         </div>
+      )}
+
+      {/* PDF LIBRARY TAB */}
+      {activeTab === 'pdfs' && (
+        <StudyPdfSection
+          materials={studyMaterials}
+          isSignedIn={isSignedIn}
+          isEmailVerified={isEmailVerified}
+          userEmail={userEmail}
+          isAdmin={isAdmin}
+          driveAccessToken={driveAccessToken}
+          isSigningInDrive={isSigningInDrive}
+          onRequestGoogleSignIn={onConnectDrive}
+          onEmailPasswordSignIn={onEmailPasswordSignIn}
+          onAddMaterial={onAddMaterial}
+          onDeleteMaterial={onDeleteMaterial}
+          onDriveTokenExpired={onDriveTokenExpired}
+        />
+      )}
+
+      {/* GOOGLE DRIVE TAB */}
+      {activeTab === 'drive' && (
+        <DriveNotesSection
+          accessToken={driveAccessToken}
+          isSigningIn={isSigningInDrive}
+          onConnectDrive={onConnectDrive}
+          onTokenExpired={onDriveTokenExpired}
+        />
       )}
 
       {/* Book Detail Modal */}
