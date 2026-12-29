@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student profile and academic preferences for Mayank Tuition Classes.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student full display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address (owner and admin read only).",
+          "maxLength": 160
+        },
+        "studentClass": {
+          "type": "string",
+          "description": "Current CBSE class level.",
+          "enum": ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12"]
+        },
+        "stream": {
+          "type": "string",
+          "description": "Academic stream selection.",
+          "enum": ["Foundation (6-8)", "Secondary (9-10)", "Science (PCM)", "Science (PCB)", "Commerce", "Humanities"]
+        },
+        "targetExam": {
+          "type": "string",
+          "description": "Primary target competitive exam.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "studentClass", "stream", "targetExam", "createdAt", "updatedAt"]
+    },
+    "LibraryBook": {
+      "title": "LibraryBook",
+      "description": "Cataloged book managed in the Mayank Tuition Classes library.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Book title.",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "author": {
+          "type": "string",
+          "description": "Author or publisher name.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "isbn": {
+          "type": "string",
+          "description": "ISBN identifier or internal catalog code.",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "All Classes"]
+        },
+        "stream": {
+          "type": "string",
+          "enum": ["Middle (6-8)", "Secondary (9-10)", "Science (PCM)", "Science (PCB)", "Commerce", "Humanities", "Competitive"]
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "edition": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "shelfLocation": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "totalCopies": {
+          "type": "integer",
+          "description": "Total physical copies owned by the library."
+        },
+        "availableCopies": {
+          "type": "integer",
+          "description": "Currently available copies for checkout."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Admin UID who created the record.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "author", "isbn", "classLevel", "stream", "subject", "edition", "shelfLocation", "description", "totalCopies", "availableCopies", "ownerId", "createdAt", "updatedAt"]
+    },
+    "BookLoan": {
+      "title": "BookLoan",
+      "description": "Record of a student borrowing and returning a library book.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "bookId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "isbn": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "classLevel": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "issuedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "dueDateIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "returnedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["issued", "returned"]
+        },
+        "fineAmount": {
+          "type": "integer",
+          "description": "Calculated overdue fine in INR."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "studentName", "bookId", "bookTitle", "isbn", "classLevel", "issuedAt", "dueDateIso", "status", "fineAmount", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved chapter, library book, or career path roadmap with personal study notes.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["book", "chapter", "career"]
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "itemType", "itemId", "title", "subtitle", "notes", "createdAt", "updatedAt"]
+    },
+    "MockAttempt": {
+      "title": "MockAttempt",
+      "description": "Immutable competitive exam mock test score record for a student.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "totalQuestions": {
+          "type": "integer"
+        },
+        "attempted": {
+          "type": "integer"
+        },
+        "correct": {
+          "type": "integer"
+        },
+        "incorrect": {
+          "type": "integer"
+        },
+        "score": {
+          "type": "number"
+        },
+        "maxScore": {
+          "type": "number"
+        },
+        "accuracyPercent": {
+          "type": "number"
+        },
+        "timeTakenSeconds": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "examId", "examName", "totalQuestions", "attempted", "correct", "incorrect", "score", "maxScore", "accuracyPercent", "timeTakenSeconds", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Student profile documents containing academic preferences and PII email restricted strictly to owner and admin."
+    },
+    "/libraryBooks/{bookId}": {
+      "schema": { "$ref": "#/entities/LibraryBook" },
+      "description": "Library inventory managed by Mayank Tuition Classes admin; stock adjusted atomically on checkout/return."
+    },
+    "/bookLoans/{loanId}": {
+      "schema": { "$ref": "#/entities/BookLoan" },
+      "description": "Student borrow/return ledger entries restricted strictly to the borrowing student and admin."
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Personal student bookmarks for chapters, books, and career roadmaps with study notes."
+    },
+    "/mockAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/MockAttempt" },
+      "description": "Immutable competitive exam mock test attempts scoped to the owning student."
+    }
+  }
+}

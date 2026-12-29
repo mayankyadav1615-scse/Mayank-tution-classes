@@ -1,0 +1,6 @@
+{
+  "name": "Mayank Tuition Classes",
+  "description": "CBSE Class 6–12 study library, career path guidance, full library management system, and interactive competitive exam mock tests by Mayank Tuition Classes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

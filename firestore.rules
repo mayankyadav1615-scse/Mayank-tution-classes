@@ -1,0 +1,367 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'mayankyadav1615@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidClassLevel(val) {
+      return val in ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12'];
+    }
+
+    function isValidBookClassLevel(val) {
+      return isValidClassLevel(val) || val == 'All Classes';
+    }
+
+    function isValidUserStream(val) {
+      return val in ['Foundation (6-8)', 'Secondary (9-10)', 'Science (PCM)', 'Science (PCB)', 'Commerce', 'Humanities'];
+    }
+
+    function isValidBookStream(val) {
+      return val in ['Middle (6-8)', 'Secondary (9-10)', 'Science (PCM)', 'Science (PCB)', 'Commerce', 'Humanities', 'Competitive'];
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'studentClass', 'stream', 'targetExam', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'studentClass', 'stream', 'targetExam', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 100)
+        && isValidString(data.email, 5, 160)
+        && isValidClassLevel(data.studentClass)
+        && isValidUserStream(data.stream)
+        && isValidString(data.targetExam, 0, 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLibraryBook(data) {
+      return data.keys().hasAll([
+          'title', 'author', 'isbn', 'classLevel', 'stream', 'subject',
+          'edition', 'shelfLocation', 'description', 'totalCopies',
+          'availableCopies', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'author', 'isbn', 'classLevel', 'stream', 'subject',
+          'edition', 'shelfLocation', 'description', 'totalCopies',
+          'availableCopies', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.title, 2, 160)
+        && isValidString(data.author, 2, 120)
+        && isValidString(data.isbn, 3, 40)
+        && data.isbn.matches('^[a-zA-Z0-9\\-]+$')
+        && isValidBookClassLevel(data.classLevel)
+        && isValidBookStream(data.stream)
+        && isValidString(data.subject, 2, 80)
+        && isValidString(data.edition, 1, 40)
+        && isValidString(data.shelfLocation, 1, 60)
+        && isValidString(data.description, 0, 600)
+        && data.totalCopies is int && data.totalCopies >= 1 && data.totalCopies <= 500
+        && data.availableCopies is int && data.availableCopies >= 0 && data.availableCopies <= data.totalCopies
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookLoanCreate(data) {
+      return data.keys().hasAll([
+          'userId', 'studentName', 'bookId', 'bookTitle', 'isbn',
+          'classLevel', 'issuedAt', 'dueDateIso', 'status',
+          'fineAmount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'studentName', 'bookId', 'bookTitle', 'isbn',
+          'classLevel', 'issuedAt', 'dueDateIso', 'status',
+          'fineAmount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidString(data.studentName, 1, 100)
+        && isValidId(data.bookId)
+        && isValidString(data.bookTitle, 1, 160)
+        && isValidString(data.isbn, 1, 40)
+        && isValidString(data.classLevel, 1, 30)
+        && isValidString(data.dueDateIso, 8, 40)
+        && data.status == 'issued'
+        && data.fineAmount is int && data.fineAmount == 0
+        && data.issuedAt is timestamp && data.issuedAt == request.time
+        && data.createdAt is timestamp && data.createdAt == request.time
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidBookLoan(data) {
+      return data.keys().hasAll([
+          'userId', 'studentName', 'bookId', 'bookTitle', 'isbn',
+          'classLevel', 'issuedAt', 'dueDateIso', 'status',
+          'fineAmount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'studentName', 'bookId', 'bookTitle', 'isbn',
+          'classLevel', 'issuedAt', 'dueDateIso', 'returnedAt', 'status',
+          'fineAmount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidString(data.studentName, 1, 100)
+        && isValidId(data.bookId)
+        && isValidString(data.bookTitle, 1, 160)
+        && isValidString(data.isbn, 1, 40)
+        && isValidString(data.classLevel, 1, 30)
+        && isValidString(data.dueDateIso, 8, 40)
+        && data.status in ['issued', 'returned']
+        && data.fineAmount is int && data.fineAmount >= 0 && data.fineAmount <= 50000
+        && data.issuedAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('returnedAt' in data) || data.returnedAt is timestamp);
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['userId', 'itemType', 'itemId', 'title', 'subtitle', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'itemType', 'itemId', 'title', 'subtitle', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.itemType in ['book', 'chapter', 'career']
+        && isValidId(data.itemId)
+        && isValidString(data.title, 1, 160)
+        && isValidString(data.subtitle, 0, 200)
+        && isValidString(data.notes, 0, 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMockAttempt(data) {
+      return data.keys().hasAll([
+          'userId', 'examId', 'examName', 'totalQuestions', 'attempted',
+          'correct', 'incorrect', 'score', 'maxScore', 'accuracyPercent',
+          'timeTakenSeconds', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'examId', 'examName', 'totalQuestions', 'attempted',
+          'correct', 'incorrect', 'score', 'maxScore', 'accuracyPercent',
+          'timeTakenSeconds', 'createdAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidId(data.examId)
+        && isValidString(data.examName, 1, 100)
+        && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200
+        && data.attempted is int && data.attempted >= 0 && data.attempted <= data.totalQuestions
+        && data.correct is int && data.correct >= 0 && data.correct <= data.attempted
+        && data.incorrect is int && data.incorrect >= 0 && data.incorrect <= data.attempted
+        && (data.correct + data.incorrect) <= data.attempted
+        && data.score is number && data.score >= -500 && data.score <= 2000
+        && data.maxScore is number && data.maxScore > 0 && data.maxScore <= 2000
+        && data.accuracyPercent is number && data.accuracyPercent >= 0 && data.accuracyPercent <= 100
+        && data.timeTakenSeconds is int && data.timeTakenSeconds >= 0 && data.timeTakenSeconds <= 21600
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    // ---- Admins (read-only lookup) ----
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isOwner(adminUid);
+      allow list, write: if false;
+    }
+
+    // ---- Student Profiles (PII strictly isolated) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && (
+          (isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().email == existing().email
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'studentClass', 'stream', 'targetExam', 'updatedAt']))
+          || (isAdmin()
+            && incoming().uid == existing().uid
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'studentClass', 'stream', 'targetExam', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ---- Library Catalog (Non-PII) ----
+    match /libraryBooks/{bookId} {
+      allow get: if isValidId(bookId);
+      allow list: if resource.data.totalCopies >= 0;
+
+      allow create: if isValidId(bookId)
+        && isAdmin()
+        && isValidLibraryBook(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(bookId)
+        && isVerifiedUser()
+        && isValidLibraryBook(incoming())
+        && (
+          (isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'author', 'isbn', 'classLevel', 'stream', 'subject',
+              'edition', 'shelfLocation', 'description', 'totalCopies',
+              'availableCopies', 'updatedAt'
+            ]))
+          || (
+            incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['availableCopies', 'updatedAt'])
+            && (
+              incoming().availableCopies == existing().availableCopies - 1 ||
+              incoming().availableCopies == existing().availableCopies + 1
+            )
+          )
+        );
+
+      allow delete: if isValidId(bookId) && isAdmin();
+    }
+
+    // ---- Book Loans (Owner & Admin Only, Terminal State Locked) ----
+    match /bookLoans/{loanId} {
+      allow get: if isValidId(loanId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) || isAdmin()
+      );
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+
+      allow create: if isValidId(loanId)
+        && isVerifiedUser()
+        && isValidBookLoanCreate(incoming())
+        && exists(/databases/$(database)/documents/libraryBooks/$(incoming().bookId))
+        && get(/databases/$(database)/documents/libraryBooks/$(incoming().bookId)).data.availableCopies >= 1
+        && getAfter(/databases/$(database)/documents/libraryBooks/$(incoming().bookId)).data.availableCopies ==
+           get(/databases/$(database)/documents/libraryBooks/$(incoming().bookId)).data.availableCopies - 1;
+
+      allow update: if isValidId(loanId)
+        && isVerifiedUser()
+        && isValidBookLoan(incoming())
+        && (
+          (isAdmin()
+            && incoming().userId == existing().userId
+            && incoming().bookId == existing().bookId
+            && incoming().issuedAt == existing().issuedAt
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnedAt', 'fineAmount', 'dueDateIso', 'updatedAt']))
+          || (existing().userId == request.auth.uid
+            && existing().status == 'issued'
+            && incoming().status == 'returned'
+            && incoming().returnedAt == request.time
+            && incoming().userId == existing().userId
+            && incoming().bookId == existing().bookId
+            && incoming().issuedAt == existing().issuedAt
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnedAt', 'fineAmount', 'updatedAt'])
+            && getAfter(/databases/$(database)/documents/libraryBooks/$(existing().bookId)).data.availableCopies ==
+               get(/databases/$(database)/documents/libraryBooks/$(existing().bookId)).data.availableCopies + 1)
+        );
+
+      allow delete: if isValidId(loanId) && isAdmin();
+    }
+
+    // ---- Student Bookmarks & Study Notes ----
+    match /bookmarks/{bookmarkId} {
+      allow get: if isValidId(bookmarkId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) || isAdmin()
+      );
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isValidId(bookmarkId)
+        && isVerifiedUser()
+        && isValidBookmark(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(bookmarkId)
+        && isVerifiedUser()
+        && isValidBookmark(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().itemType == existing().itemType
+        && incoming().itemId == existing().itemId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'notes', 'updatedAt']);
+
+      allow delete: if isValidId(bookmarkId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Mock Test Attempts (Immutable after create) ----
+    match /mockAttempts/{attemptId} {
+      allow get: if isValidId(attemptId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) || isAdmin()
+      );
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+
+      allow create: if isValidId(attemptId)
+        && isVerifiedUser()
+        && isValidMockAttempt(incoming());
+
+      allow update: if false;
+
+      allow delete: if isValidId(attemptId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Startup connection test doc (explicit deny for writes) ----
+    match /test/connection {
+      allow get: if false;
+      allow list, write: if false;
+    }
+  }
+}
